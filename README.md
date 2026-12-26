@@ -1,5 +1,15 @@
 # Indian Food Tycoon (Vada Pav stall)
 
+A stylised 3D vada pav stall diorama: cook at the stove, serve customers, collect cash and upgrade your stall.
+New in 0.2: detailed low-poly characters (chef, turbans, saris, caps), realistic lighting with soft
+shadows and a warm sunset palette, cooking flames/smoke/sparks, swaying garlands and plants, a
+street with auto-rickshaws, taxis and circling birds.
+
+## Graphics quality
+Realistic is the default (shadows, 4x anti-aliasing, filmic tonemapping, sparks and orbiting coins).
+If your phone gets warm or runs slowly, open the pause menu and tap **Graphics: Realistic** to switch
+to **Fast** (no shadows, no anti-aliasing, fewer effects). On a laptop press **G** to toggle it.
+
 ## Get the Android APK
 1. Unzip this project on your laptop.
 2. Sign in at github.com and create a new repository.
@@ -15,7 +25,7 @@ A new build has a new key, so uninstall the old app first (this erases its save)
 
 ## Controls
 Drag anywhere to move. Stand next to a station to use it.
-On a laptop: WASD, arrows or click; Esc pause; F11 fullscreen.
+On a laptop: WASD, arrows or click; Esc pause; F11 fullscreen; G graphics quality.
 
 ## Tests
 `cargo test`

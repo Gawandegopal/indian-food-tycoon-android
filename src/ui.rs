@@ -1,11 +1,11 @@
 //! HUD, pause menu and all input (keyboard, mouse, touch).
-use crate::{economy::{SaveData, Upgrade, VADA_PAV}, game::*};
+use crate::{economy::{SaveData, Upgrade, VADA_PAV}, game::*, view::Realistic};
 use bevy::{prelude::*, window::{MonitorSelection, PrimaryWindow, WindowMode}};
 
 #[derive(Component)]
-enum Label { Money, Info, Upgrade(Upgrade) }
+enum Label { Money, Info, Upgrade(Upgrade), Quality }
 #[derive(Component, Clone, Copy)]
-enum Action { Buy(Upgrade), Pause, Reset }
+enum Action { Buy(Upgrade), Pause, Reset, Quality }
 #[derive(Component)]
 struct PauseMenu;
 #[derive(Component)]
@@ -65,8 +65,9 @@ fn setup(mut c: Commands, mut fonts: ResMut<Assets<Font>>) {
         .with_children(|m| {
             m.spawn(text(&font, "Indian Food Tycoon", 34.0));
             button(m, &font, Action::Pause, "Resume", None);
+            button(m, &font, Action::Quality, "", Some(Label::Quality));
             button(m, &font, Action::Reset, "Reset save (press twice)", None);
-            m.spawn(text(&font, "WASD / arrows / click / drag to move\nF11 fullscreen   F5 save   Esc pause", 16.0));
+            m.spawn(text(&font, "WASD / arrows / click / drag to move\nF11 fullscreen   F5 save   Esc pause   G graphics", 16.0));
         });
     for (size, color) in [(120.0, 0.25), (56.0, 0.6)] {
         let mut e = c.spawn((BackgroundColor(Color::srgba(1.0, 1.0, 1.0, color)), BorderRadius::MAX, Visibility::Hidden, GlobalZIndex(3),
@@ -83,7 +84,7 @@ fn scale_ui(window: Query<&Window, With<PrimaryWindow>>, mut scale: ResMut<UiSca
     if (scale.0 - s).abs() > 0.01 { scale.0 = s; }
 }
 
-fn refresh(data: Res<SaveData>, player: Query<&Player>, mut labels: Query<(&Label, &mut Text)>) {
+fn refresh(data: Res<SaveData>, player: Query<&Player>, quality: Res<Realistic>, mut labels: Query<(&Label, &mut Text)>) {
     let Ok(p) = player.single() else { return };
     let hint = if data.cash_pile > 0 { "Collect the cash at the green box" }
         else if p.count > 0 && p.item == Item::Food { "Serve: stand behind the counter" }
@@ -99,6 +100,7 @@ fn refresh(data: Res<SaveData>, player: Query<&Player>, mut labels: Query<(&Labe
                 Some(cost) => format!("{} Lv {}\n₹{}", u.label(), data.level(u), cost),
                 None => format!("{}\nMAX", u.label()),
             },
+            Label::Quality => format!("Graphics: {}", if quality.0 { "Realistic" } else { "Fast" }),
         };
         if t.0 != s { t.0 = s; }
     }
@@ -110,12 +112,14 @@ fn buttons(
     mut data: ResMut<SaveData>,
     mut paused: ResMut<Paused>,
     mut armed: ResMut<ResetArmed>,
+    mut quality: ResMut<Realistic>,
     mut menu: Query<&mut Visibility, With<PauseMenu>>,
     mut players: Query<&mut Player>,
     mut window: Query<&mut Window, With<PrimaryWindow>>,
 ) {
     let mut actions: Vec<Action> = pressed.iter_mut().filter(|x| *x.0 == Interaction::Pressed).map(|x| *x.1).collect();
     if keys.just_pressed(KeyCode::Escape) { actions.push(Action::Pause); }
+    if keys.just_pressed(KeyCode::KeyG) { actions.push(Action::Quality); }
     for (i, key) in [KeyCode::Digit1, KeyCode::Digit2, KeyCode::Digit3, KeyCode::Digit4].into_iter().enumerate() {
         if keys.just_pressed(key) { actions.push(Action::Buy(Upgrade::ALL[i])); }
     }
@@ -131,6 +135,7 @@ fn buttons(
                 armed.0 = false;
             }
             Action::Reset => armed.0 = true,
+            Action::Quality => { quality.0 = !quality.0; }
         }
     }
     if keys.just_pressed(KeyCode::F11) {
