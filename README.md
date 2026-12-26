@@ -1,6 +1,6 @@
-# Indian Food Tycoon (Phase 1: Vada Pav stall)
+# Indian Food Tycoon (Vada Pav stall)
 
-## Get the Android APK (no Android tools needed on your laptop)
+## Get the Android APK
 1. Unzip this project on your laptop.
 2. Sign in at github.com and create a new repository.
 3. Install GitHub Desktop, clone that repository, copy ALL the unzipped files into it
