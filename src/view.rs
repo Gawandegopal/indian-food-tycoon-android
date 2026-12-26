@@ -48,6 +48,11 @@ const RAW_PARTS: [Part; 2] = [
 #[derive(Component)]
 struct Leg(f32);
 #[derive(Component)]
+struct Arm(f32);
+/// Springy entrance for a newly added item.
+#[derive(Component)]
+struct Pop(f32);
+#[derive(Component)]
 struct Stack { shown: Option<(Item, u32)> }
 #[derive(Component, Clone, Copy)]
 enum Display { Raw, Ready, Cash }
@@ -67,6 +72,10 @@ fn humanoid(c: &mut Commands, art: &mut Art, mats: &mut Assets<StandardMaterial>
     if chef {
         build(c, art, mats, root, &[(Disc, 0xffffff, [0.0, 1.82, 0.0], [0.4, 0.3, 0.4])]);
     }
+    for x in [-0.38f32, 0.38] {
+        let arm = c.spawn((art.part(mats, Cube, shirt, Vec3::new(x, 0.92, 0.0), Vec3::new(0.14, 0.5, 0.16)), Arm(x.signum()))).id();
+        c.entity(root).add_child(arm);
+    }
     for x in [-0.15, 0.15] {
         let leg = c.spawn((art.part(mats, Cube, 0x33406b, Vec3::new(x, 0.28, 0.0), Vec3::new(0.18, 0.55, 0.2)), Leg(x.signum()))).id();
         c.entity(root).add_child(leg);
@@ -82,7 +91,7 @@ fn scenery(mut c: Commands, mut art: ResMut<Art>, mut meshes: ResMut<Assets<Mesh
     c.spawn((
         Camera3d::default(),
         Projection::from(OrthographicProjection {
-            scaling_mode: ScalingMode::AutoMin { min_width: 14.0, min_height: 12.0 },
+            scaling_mode: ScalingMode::AutoMin { min_width: 12.0, min_height: 11.0 },
             ..OrthographicProjection::default_3d()
         }),
         Tonemapping::None,
@@ -95,8 +104,8 @@ fn scenery(mut c: Commands, mut art: ResMut<Art>, mut meshes: ResMut<Assets<Mesh
 
     let root = c.spawn((Transform::default(), Visibility::default())).id();
     let mut p: Vec<Part> = vec![
-        (Cube, 0xc9a27a, [0.0, -0.1, 1.5], [17.0, 0.2, 14.0]),
-        (Cube, 0x6f6a66, [0.0, -0.15, 10.0], [40.0, 0.2, 3.0]),
+        (Cube, 0xf5a97f, [0.0, -0.1, 1.5], [17.0, 0.2, 14.0]),
+        (Cube, 0x35295c, [0.0, -0.15, 10.0], [40.0, 0.2, 3.0]),
         // Stove, gas burner and tawa.
         (Cube, 0x8d9299, [STOVE.x, 0.45, STOVE.y], [2.4, 0.9, 1.2]),
         (Disc, 0x2b2b2e, [-0.5, 0.96, STOVE.y], [0.95, 0.1, 0.95]),
@@ -114,7 +123,7 @@ fn scenery(mut c: Commands, mut art: ResMut<Art>, mut meshes: ResMut<Assets<Mesh
     // Striped awning posts and the back wall of the stall.
     for i in 0..14 {
         let x = -6.5 + i as f32;
-        let col = if i % 2 == 0 { 0xf4791f } else { 0xfff3dc };
+        let col = if i % 2 == 0 { 0xff4f8b } else { 0x3ee6d0 };
         p.push((Cube, col, [x, 1.3, -5.2], [1.0, 2.6, 0.2]));
         p.push((Cube, col, [x, 2.75, -4.85], [1.0, 0.15, 0.9]));
         // Marigold garland.
@@ -122,7 +131,7 @@ fn scenery(mut c: Commands, mut art: ResMut<Art>, mut meshes: ResMut<Assets<Mesh
     }
     for t in TABLES {
         p.push((Disc, 0x8a5a32, [t.x, 0.35, t.y], [0.2, 0.7, 0.2]));
-        p.push((Disc, 0x1f8a8a, [t.x, 0.72, t.y], [1.3, 0.1, 1.3]));
+        p.push((Disc, 0x8f5cff, [t.x, 0.72, t.y], [1.3, 0.1, 1.3]));
     }
     for (x, z) in [(-7.6, -4.4), (7.6, -4.4), (-7.6, 1.0), (7.6, 1.0)] {
         p.push((Disc, 0xa4502c, [x, 0.3, z], [0.6, 0.6, 0.6]));
@@ -154,7 +163,7 @@ fn dress_actors(
 ) {
     for e in &players {
         c.entity(e).insert((Transform::default(), Visibility::default()));
-        humanoid(&mut c, &mut art, &mut mats, e, 0xf4791f, true);
+        humanoid(&mut c, &mut art, &mut mats, e, 0xff4f8b, true);
         let stack = c.spawn((Transform::from_xyz(0.0, 0.8, 0.55), Visibility::default(), Stack { shown: None })).id();
         c.entity(e).add_child(stack);
     }
@@ -167,19 +176,46 @@ fn dress_actors(
 
 fn animate(
     time: Res<Time>,
-    mut actors: Query<(&Pos, &Facing, &mut Transform, &Children)>,
-    mut legs: Query<(&Leg, &mut Transform), Without<Pos>>,
+    mut actors: Query<(&Pos, &Facing, &mut Transform, &Children, Option<&Player>)>,
+    mut legs: Query<(&Leg, &mut Transform), (Without<Pos>, Without<Arm>)>,
+    mut arms: Query<(&Arm, &mut Transform), (Without<Pos>, Without<Leg>)>,
 ) {
-    for (pos, facing, mut t, children) in &mut actors {
-        let target = Vec3::new(pos.0.x, 0.0, pos.0.y);
-        let walking = t.translation.distance_squared(target) > 1e-6;
-        t.translation = target;
-        if facing.0 != Vec2::ZERO { t.rotation = Quat::from_rotation_y(facing.0.x.atan2(facing.0.y)); }
+    for (pos, facing, mut t, children, player) in &mut actors {
+        let moved = Vec2::new(t.translation.x, t.translation.z).distance_squared(pos.0) > 1e-6;
+        // Offset each actor so a queue does not bounce in unison.
+        let phase = time.elapsed_secs() * if moved { 13.0 } else { 3.0 } + pos.0.y * 2.0;
+        let bounce = phase.sin().abs();
+        t.translation = Vec3::new(pos.0.x, if moved { bounce * 0.22 } else { 0.0 }, pos.0.y);
+        let squash = if moved { (bounce - 0.5) * 0.16 } else { phase.sin() * 0.025 };
+        t.scale = Vec3::new(1.0 - squash * 0.6, 1.0 + squash, 1.0 - squash * 0.6);
+        if facing.0 != Vec2::ZERO {
+            let lean = Quat::from_rotation_x(if moved { 0.16 } else { 0.0 });
+            let roll = Quat::from_rotation_z(if moved { phase.sin() * 0.09 } else { 0.0 });
+            let goal = Quat::from_rotation_y(facing.0.x.atan2(facing.0.y)) * lean * roll;
+            t.rotation = t.rotation.slerp(goal, 1.0 - (-14.0 * time.delta_secs()).exp());
+        }
+        let carrying = player.is_some_and(|p| p.count > 0);
         for child in children {
             if let Ok((leg, mut lt)) = legs.get_mut(*child) {
-                lt.translation.z = if walking { (time.elapsed_secs() * 12.0).sin() * 0.18 * leg.0 } else { 0.0 };
+                let swing = if moved { phase.sin() * 0.9 * leg.0 } else { 0.0 };
+                lt.rotation = Quat::from_rotation_x(swing);
+                lt.translation.z = swing * 0.22;
+            }
+            if let Ok((arm, mut at)) = arms.get_mut(*child) {
+                let swing = if carrying { -1.4 } else if moved { -phase.sin() * arm.0 } else { phase.sin() * 0.08 * arm.0 };
+                at.rotation = Quat::from_rotation_x(swing);
+                at.translation = Vec3::new(0.38 * arm.0, 1.15, 0.0) + at.rotation * Vec3::new(0.0, -0.23, 0.0);
             }
         }
+    }
+}
+
+fn pop_and_wobble(mut c: Commands, time: Res<Time>, mut items: Query<(Entity, &mut Pop, &mut Transform)>) {
+    for (e, mut p, mut t) in &mut items {
+        p.0 += time.delta_secs() * 3.5;
+        let x = p.0.min(1.0);
+        t.scale = Vec3::splat(x + (x * std::f32::consts::PI).sin() * 0.6);
+        if p.0 >= 1.0 { c.entity(e).remove::<Pop>(); }
     }
 }
 
@@ -202,6 +238,7 @@ fn update_stacks(
             Some(Display::Cash) => (Item::Food, data.cash_pile.div_ceil(20).min(12) as u32),
         };
         if stack.shown == Some(want) { continue; }
+        let before = stack.shown.map_or(0, |s| s.1);
         stack.shown = Some(want);
         c.entity(e).despawn_related::<Children>();
         for i in 0..want.1 {
@@ -213,6 +250,7 @@ fn update_stacks(
             };
             let item = c.spawn((Transform::from_translation(at), Visibility::default())).id();
             c.entity(e).add_child(item);
+            if i >= before as f32 { c.entity(item).insert(Pop(0.0)); }
             let parts: &[Part] = match (display, want.0) {
                 (Some(Display::Cash), _) => &[(Cube, 0x3fae5a, [0.0, 0.0, 0.0], [0.55, 0.07, 0.32])],
                 (_, Item::Food) => &VADA_PAV_PARTS,
@@ -250,9 +288,9 @@ fn follow(time: Res<Time>, player: Query<&Pos, With<Player>>, mut cam: Query<&mu
 pub struct ViewPlugin;
 impl Plugin for ViewPlugin {
     fn build(&self, app: &mut App) {
-        app.insert_resource(ClearColor(Color::srgb_u8(150, 205, 235)))
+        app.insert_resource(ClearColor(Color::srgb_u8(72, 48, 130)))
             .init_resource::<Art>()
             .add_systems(Startup, scenery)
-            .add_systems(Update, (dress_actors, animate, update_stacks, effects, follow).chain());
+            .add_systems(Update, (dress_actors, animate, update_stacks, pop_and_wobble, effects, follow).chain());
     }
 }

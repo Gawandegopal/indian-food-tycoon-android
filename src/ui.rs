@@ -9,22 +9,20 @@ enum Action { Buy(Upgrade), Pause, Reset }
 #[derive(Component)]
 struct PauseMenu;
 #[derive(Component)]
-struct Float(f32);
-#[derive(Component)]
 struct StickBase;
 #[derive(Component)]
 struct StickKnob;
 #[derive(Resource)]
-struct UiFont(Handle<Font>);
+pub(crate) struct UiFont(pub Handle<Font>);
 /// The finger currently driving the joystick and where it started.
 #[derive(Resource, Default)]
 struct Stick(Option<(u64, Vec2)>);
 #[derive(Resource, Default)]
 struct ResetArmed(bool);
 
-const PANEL: Color = Color::srgba(0.18, 0.08, 0.05, 0.85);
+const PANEL: Color = Color::srgba(0.12, 0.06, 0.25, 0.92);
 
-fn text(font: &UiFont, s: impl Into<String>, size: f32) -> impl Bundle {
+pub(crate) fn text(font: &UiFont, s: impl Into<String>, size: f32) -> impl Bundle {
     (Text::new(s), TextFont { font: font.0.clone(), font_size: size, ..default() }, TextColor(Color::WHITE))
 }
 
@@ -205,35 +203,12 @@ fn movement(
     }
 }
 
-fn floating_money(
-    mut c: Commands,
-    time: Res<Time>,
-    font: Res<UiFont>,
-    mut earned: EventReader<Earned>,
-    camera: Query<(&Camera, &GlobalTransform)>,
-    scale: Res<UiScale>,
-    mut floats: Query<(Entity, &mut Float, &mut Node)>,
-) {
-    let Ok((cam, tf)) = camera.single() else { return };
-    for e in earned.read() {
-        if let Ok(at) = cam.world_to_viewport(tf, Vec3::new(CASH.x, 1.5, CASH.y)) {
-            c.spawn((text(&font, format!("+₹{}", e.0), 30.0), Float(1.2),
-                Node { position_type: PositionType::Absolute, left: Val::Px(at.x / scale.0), top: Val::Px(at.y / scale.0), ..default() }));
-        }
-    }
-    for (entity, mut f, mut node) in &mut floats {
-        f.0 -= time.delta_secs();
-        if let Val::Px(y) = node.top { node.top = Val::Px(y - 50.0 * time.delta_secs()); }
-        if f.0 <= 0.0 { c.entity(entity).despawn(); }
-    }
-}
-
 pub struct UiPlugin;
 impl Plugin for UiPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Stick>()
             .init_resource::<ResetArmed>()
             .add_systems(Startup, setup)
-            .add_systems(Update, (scale_ui, buttons, movement, refresh, floating_money).chain());
+            .add_systems(Update, (scale_ui, buttons, movement, refresh).chain());
     }
 }

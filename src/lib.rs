@@ -1,6 +1,7 @@
 pub mod economy;
 pub mod game;
 pub mod save;
+mod juice;
 mod ui;
 mod view;
 
@@ -20,7 +21,7 @@ pub fn run() {
         }))
         .insert_resource(data)
         .insert_resource(save::SavePath(path))
-        .add_plugins((game::GamePlugin, view::ViewPlugin, ui::UiPlugin, save::AutoSavePlugin))
+        .add_plugins((game::GamePlugin, view::ViewPlugin, ui::UiPlugin, juice::JuicePlugin, save::AutoSavePlugin))
         .run();
 }
 
