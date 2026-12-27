@@ -52,3 +52,14 @@ fn full_loop_cook_serve_collect() {
     assert!(d.served >= 3, "served {}", d.served);
     assert!(d.money >= 40, "money {}", d.money);
 }
+
+#[test]
+fn hired_staff_serve_and_collect() {
+    let mut app = App::new();
+    app.add_plugins((MinimalPlugins, GamePlugin))
+        .insert_resource(SaveData { hired: [true, true], ready: 6, ..Default::default() })
+        .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(50)));
+    for _ in 0..20 * 60 { app.update(); }
+    let d = app.world().resource::<SaveData>();
+    assert!(d.served >= 6 && d.money >= 80, "served {} money {}", d.served, d.money);
+}

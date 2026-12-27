@@ -8,6 +8,9 @@ pub struct Food {
 }
 pub const VADA_PAV: Food = Food { name: "Vada Pav", price: 20, cook_seconds: 3.0 };
 
+/// (role, hiring cost)
+pub const STAFF: [(&str, u64); 2] = [("Cashier", 200), ("Helper", 350)];
+
 pub const MAX_LEVEL: u32 = 8;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -30,6 +33,8 @@ pub struct SaveData {
     pub money: u64,
     pub served: u64,
     pub levels: [u32; 4],
+    /// Hired staff, indexed like `STAFF`.
+    pub hired: [bool; 2],
     /// Food and cash waiting in the stall, so closing the game loses nothing.
     pub raw: u32,
     pub ready: u32,
@@ -52,6 +57,13 @@ impl SaveData {
             }
             _ => false,
         }
+    }
+    pub fn hire(&mut self, who: usize) -> bool {
+        let cost = STAFF[who].1;
+        if self.hired[who] || self.money < cost { return false; }
+        self.money -= cost;
+        self.hired[who] = true;
+        true
     }
     pub fn move_speed(&self) -> f32 { 4.5 + 0.4 * self.level(Upgrade::Speed) as f32 }
     pub fn capacity(&self) -> u32 { 3 + self.level(Upgrade::Carry) }
