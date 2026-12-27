@@ -1,11 +1,11 @@
 //! HUD, pause menu and all input (keyboard, mouse, touch).
-use crate::{economy::{SaveData, Upgrade, VADA_PAV}, game::*, view::Realistic};
+use crate::{economy::{SaveData, STAFF, Upgrade, VADA_PAV}, game::*, view::Realistic};
 use bevy::{prelude::*, window::{MonitorSelection, PrimaryWindow, WindowMode}};
 
 #[derive(Component)]
-enum Label { Money, Info, Upgrade(Upgrade), Quality }
+enum Label { Money, Info, Upgrade(Upgrade), Quality, Hire(usize) }
 #[derive(Component, Clone, Copy)]
-enum Action { Buy(Upgrade), Pause, Reset, Quality }
+enum Action { Buy(Upgrade), Pause, Reset, Quality, Hire(usize) }
 #[derive(Component)]
 struct PauseMenu;
 #[derive(Component)]
@@ -57,6 +57,7 @@ fn setup(mut c: Commands, mut fonts: ResMut<Assets<Font>>) {
             root.spawn(Node { flex_wrap: FlexWrap::Wrap, justify_content: JustifyContent::Center, column_gap: Val::Px(8.0), row_gap: Val::Px(8.0), ..default() })
                 .with_children(|bar| {
                     for u in Upgrade::ALL { button(bar, &font, Action::Buy(u), "", Some(Label::Upgrade(u))); }
+                    for i in 0..STAFF.len() { button(bar, &font, Action::Hire(i), "", Some(Label::Hire(i))); }
                 });
         });
     c.spawn((PauseMenu, GlobalZIndex(5), BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.75)), Visibility::Hidden,
@@ -96,6 +97,8 @@ fn refresh(data: Res<SaveData>, player: Query<&Player>, quality: Res<Realistic>,
         let s = match *label {
             Label::Money => format!("₹{}", data.money),
             Label::Info => format!("{} ₹{}  |  Served {}  |  Carry {}/{}\n{}", VADA_PAV.name, data.price(), data.served, p.count, data.capacity(), hint),
+            Label::Hire(i) if data.hired[i] => format!("{}\nWorking", STAFF[i].0),
+            Label::Hire(i) => format!("Hire {}\n₹{}", STAFF[i].0, STAFF[i].1),
             Label::Upgrade(u) => match data.cost(u) {
                 Some(cost) => format!("{} Lv {}\n₹{}", u.label(), data.level(u), cost),
                 None => format!("{}\nMAX", u.label()),
@@ -127,6 +130,7 @@ fn buttons(
         match action {
             Action::Buy(u) if !paused.0 => { data.buy(u); }
             Action::Buy(_) => {}
+            Action::Hire(i) => { if !paused.0 { data.hire(i); } }
             Action::Pause => { paused.0 = !paused.0; armed.0 = false; }
             Action::Reset if armed.0 => {
                 *data = SaveData { version: crate::save::VERSION, ..default() };

@@ -5,6 +5,10 @@ New in 0.2: detailed low-poly characters (chef, turbans, saris, caps), realistic
 shadows and a warm sunset palette, cooking flames/smoke/sparks, swaying garlands and plants, a
 street with auto-rickshaws, taxis and circling birds.
 
+New in 0.3: hire a **Cashier** (₹200) who collects the cash pile for you, and a **Helper** (₹350)
+who carries cooked vada pav from the stove to the queue. Staff stay hired in your save. The stall
+also gets a glass snack display and a more detailed vada pav.
+
 ## Graphics quality
 Realistic is the default (shadows, 4x anti-aliasing, filmic tonemapping, sparks and orbiting coins).
 If your phone gets warm or runs slowly, open the pause menu and tap **Graphics: Realistic** to switch

@@ -6,7 +6,7 @@ use bevy::{
     core_pipeline::tonemapping::Tonemapping,
     pbr::{CascadeShadowConfigBuilder, DirectionalLightShadowMap},
     prelude::*,
-    render::camera::ScalingMode,
+    render::{camera::ScalingMode, mesh::VertexAttributeValues},
 };
 use std::collections::HashMap;
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
@@ -127,6 +127,8 @@ pub enum Shape {
     Ring,
     TorusX,
     Coin,
+    /// Rounded-square pav bun built by `bun_mesh`.
+    Bun,
 }
 
 use Finish::*;
@@ -284,19 +286,48 @@ struct Wing {
     side: f32,
 }
 
+/// The tray of vada pav carried by the helper while holding an order.
+#[derive(Component)]
+struct HelperTray;
+
 // ---------------------------------------------------------------------------------------------
 // Prefab parts
 // ---------------------------------------------------------------------------------------------
 
-const VADA_PAV_PARTS: [Part; 8] = [
-    (Disc, Gloss, 0xefbf75, [0.0, 0.04, 0.0], [0.5, 0.08, 0.4]),
-    (Disc, Matte, 0x5aa63c, [0.0, 0.095, 0.0], [0.46, 0.03, 0.36]),
-    (Disc, Matte, 0xb53a2a, [0.0, 0.115, 0.05], [0.4, 0.025, 0.2]),
-    (Ball, Gloss, 0xd98a2b, [0.0, 0.17, 0.0], [0.4, 0.14, 0.34]),
-    (Ball, Matte, 0xc47a22, [-0.1, 0.18, 0.08], [0.16, 0.06, 0.14]),
-    (Ball, Matte, 0xc47a22, [0.11, 0.17, -0.06], [0.14, 0.06, 0.14]),
-    (Ball, Gloss, 0xf3c886, [0.0, 0.28, 0.0], [0.5, 0.15, 0.4]),
-    (Ball, Gloss, 0xfbe1b0, [0.0, 0.33, 0.0], [0.3, 0.07, 0.24]),
+/// A sphere pushed towards a rounded square, the shape of a pav.
+fn bun_mesh() -> Mesh {
+    let mut mesh = Sphere::new(0.5).mesh().ico(3).expect("small sphere");
+    if let Some(VertexAttributeValues::Float32x3(points)) = mesh.attribute_mut(Mesh::ATTRIBUTE_POSITION) {
+        for p in points {
+            for axis in [0, 2] {
+                p[axis] = 0.5 * (p[axis] * 2.0).abs().powf(0.55).copysign(p[axis]);
+            }
+        }
+    }
+    mesh.compute_normals();
+    mesh
+}
+
+/// Detailed vada pav: browned pav base, red garlic chutney, crispy batata vada with chilli bits and a glossy top pav.
+const VADA_PAV_PARTS: [Part; 14] = [
+    // Bottom pav: white crumb on a browned base.
+    (Bun, Matte, 0xd89a48, [0.0, 0.035, 0.0], [0.5, 0.07, 0.46]),
+    (Bun, Matte, 0xfff0cf, [0.0, 0.08, 0.0], [0.52, 0.11, 0.48]),
+    // Red garlic chutney spilling over the edge.
+    (Bun, Gloss, 0xd9481c, [0.0, 0.135, 0.0], [0.47, 0.04, 0.43]),
+    (Ball, Gloss, 0xc93a14, [0.2, 0.15, 0.12], [0.08, 0.04, 0.08]),
+    (Ball, Gloss, 0xe25a1e, [-0.19, 0.15, 0.15], [0.09, 0.04, 0.07]),
+    (Ball, Gloss, 0xc93a14, [0.02, 0.14, 0.21], [0.1, 0.04, 0.07]),
+    // Crispy batata vada with bits of green chilli.
+    (Ball, Gloss, 0xe9a52c, [0.0, 0.21, 0.02], [0.43, 0.19, 0.39]),
+    (Ball, Gloss, 0xf4bc45, [-0.07, 0.24, 0.1], [0.2, 0.1, 0.19]),
+    (Ball, Matte, 0x55702a, [0.06, 0.22, 0.205], [0.05, 0.035, 0.03]),
+    (Ball, Matte, 0x55702a, [0.18, 0.24, 0.1], [0.035, 0.03, 0.035]),
+    // Top pav: soft crumb under a glossy golden dome, set back to show the filling.
+    (Bun, Matte, 0xfff0cf, [0.0, 0.32, -0.04], [0.5, 0.09, 0.45]),
+    (Bun, Gloss, 0xd9933f, [0.0, 0.365, -0.04], [0.52, 0.13, 0.47]),
+    (Bun, Gloss, 0xb8651f, [0.0, 0.405, -0.04], [0.4, 0.07, 0.36]),
+    (Ball, Gloss, 0xf7c36c, [-0.08, 0.437, 0.0], [0.11, 0.015, 0.08]),
 ];
 
 const RAW_PARTS: [Part; 5] = [
@@ -359,6 +390,7 @@ fn scenery(mut c: Commands, mut art: ResMut<Art>, mut meshes: ResMut<Assets<Mesh
         meshes.add(torus()),
         meshes.add(torus().rotated_by(Quat::from_rotation_x(FRAC_PI_2))),
         meshes.add(Cylinder::new(0.5, 1.0).mesh().resolution(24).build().rotated_by(Quat::from_rotation_x(FRAC_PI_2))),
+        meshes.add(bun_mesh()),
     ];
 
     c.spawn((
@@ -392,6 +424,7 @@ fn scenery(mut c: Commands, mut art: ResMut<Art>, mut meshes: ResMut<Assets<Mesh
     stall(&mut p);
     kitchen(&mut p);
     counter(&mut p);
+    display_case(&mut p);
     cash_desk(&mut p);
     tables(&mut p);
     street(&mut p);
@@ -759,6 +792,22 @@ fn counter(p: &mut Vec<Part>) {
     p.push((Disc, Glass, 0xcfeeff, [1.02, 1.14, cz - 0.08], [0.44, 0.44, 0.44]));
     p.push((Disc, Metal, 0xdfe4e8, [1.02, 1.39, cz - 0.08], [0.4, 0.07, 0.4]));
     p.push((Ball, Gold, 0xffc83d, [1.02, 1.46, cz - 0.08], [0.11, 0.11, 0.11]));
+}
+
+fn display_case(p: &mut Vec<Part>) {
+    // Glass snack display beside the counter, with snacks on two shelves.
+    let (x, z) = (DISPLAY.x, DISPLAY.y);
+    p.push((Cube, Gloss, 0xd9782e, [x, 0.3, z], [1.4, 0.6, 0.8]));
+    p.push((Cube, Cloth, 0x5a2e6e, [x, 1.0, z - 0.35], [1.4, 0.8, 0.08]));
+    p.push((Cube, Gloss, 0xd9782e, [x, 1.43, z - 0.15], [1.45, 0.08, 0.55]));
+    p.push((Cube, Gloss, 0xf5e9d0, [x, 1.0, z - 0.05], [1.35, 0.04, 0.55]));
+    p.push((Cube, Gloss, 0xd9782e, [x - 0.69, 1.0, z + 0.1], [0.05, 0.8, 0.05]));
+    p.push((Cube, Gloss, 0xd9782e, [x + 0.69, 1.0, z + 0.1], [0.05, 0.8, 0.05]));
+    for i in 0..5 {
+        let sx = x - 0.5 + 0.25 * i as f32;
+        p.push((Ball, Gloss, [0xe9a52c, 0xd9481c, 0x55a02a][i % 3], [sx, 0.72, z], [0.22, 0.2, 0.22]));
+        p.push((Disc, Gloss, [0xff4f8b, 0x3ee6d0, 0xffd21f][i % 3], [sx, 1.14, z], [0.17, 0.24, 0.17]));
+    }
 }
 
 fn cash_desk(p: &mut Vec<Part>) {
@@ -1160,7 +1209,32 @@ fn dress_actors(
     mut mats: ResMut<Assets<StandardMaterial>>,
     players: Query<Entity, Added<Player>>,
     customers: Query<(Entity, &Customer), Added<Customer>>,
+    staff: Query<(Entity, &Staff), Added<Staff>>,
 ) {
+    // Hired employees: purple shirt and orange apron; the cashier has a hair bun, the helper a cap.
+    for (e, member) in &staff {
+        c.entity(e).insert((Transform::default(), Visibility::default(), Actor));
+        let look = if member.role == 0 {
+            Look { shirt: 0x9b7be0, accent: 0xffa21f, pants: 0x2a1f45, skin: 0xc98a5c, hair: 0x2a1a16, wear: Wear::Bun }
+        } else {
+            Look { shirt: 0x8f6fd8, accent: 0xffa21f, pants: 0x2a1f45, skin: 0x8a5538, hair: 0x2a1a16, wear: Wear::Cap(0xffa21f) }
+        };
+        humanoid(&mut c, &mut art, &mut mats, e, 0.7 + member.role as f32 * 1.9, look);
+        if member.role == 1 {
+            // Steel tray with a vada pav, shown only while the helper carries an order.
+            let tray = c.spawn((
+                Transform::from_translation(TRAY_POS),
+                Visibility::Hidden,
+                HelperTray,
+                Rig { kind: RigKind::Tray, base: TRAY_POS, seed: 1.3 },
+            )).id();
+            build(&mut c, &mut art, &mut mats, tray, &TRAY_PARTS);
+            let food = c.spawn((Transform::from_scale(Vec3::splat(0.8)), Visibility::default())).id();
+            build(&mut c, &mut art, &mut mats, food, &VADA_PAV_PARTS);
+            c.entity(tray).add_child(food);
+            c.entity(e).add_child(tray);
+        }
+    }
     for e in &players {
         c.entity(e).insert((Transform::default(), Visibility::default(), Actor));
         humanoid(&mut c, &mut art, &mut mats, e, 0.0, Look {
@@ -1278,18 +1352,18 @@ fn update_stacks(
 
 fn animate_actors(
     time: Res<Time>,
-    mut actors: Query<(&Pos, &Facing, Option<&Player>, Option<&Customer>, &mut Transform, &Children), (With<Actor>, Without<Rig>)>,
+    mut actors: Query<(&Pos, &Facing, Option<&Player>, Option<&Customer>, Option<&Staff>, &mut Transform, &Children), (With<Actor>, Without<Rig>)>,
     mut rigs: Query<(&Rig, &mut Transform), Without<Actor>>,
 ) {
     let now = time.elapsed_secs();
-    for (pos, facing, player, customer, mut t, children) in &mut actors {
+    for (pos, facing, player, customer, staff, mut t, children) in &mut actors {
         let target = Vec3::new(pos.0.x, 0.0, pos.0.y);
         let walking = t.translation.distance_squared(target) > 1e-6;
         t.translation = target;
         if facing.0 != Vec2::ZERO {
             t.rotation = Quat::from_rotation_y(facing.0.x.atan2(facing.0.y));
         }
-        let carrying = player.map(|p| p.count > 0).unwrap_or(false);
+        let carrying = player.map(|p| p.count > 0).unwrap_or(false) || staff.map(|s| s.holding).unwrap_or(false);
         let eating = customer.map(|c| matches!(c.state, crate::game::State::Eating(_))).unwrap_or(false);
         let happy = customer.map(|c| c.happy).unwrap_or(false);
         let angry = customer.map(|c| matches!(c.state, crate::game::State::Queued) && c.patience < 12.0).unwrap_or(false);
@@ -1365,6 +1439,16 @@ fn animate_actors(
                         rt.scale = Vec3::ZERO;
                     }
                 }
+            }
+        }
+    }
+}
+
+fn helper_trays(staff: Query<(&Staff, &Children)>, mut trays: Query<&mut Visibility, With<HelperTray>>) {
+    for (s, children) in &staff {
+        for child in children {
+            if let Ok(mut v) = trays.get_mut(*child) {
+                *v = if s.holding { Visibility::Inherited } else { Visibility::Hidden };
             }
         }
     }
@@ -1549,6 +1633,7 @@ impl Plugin for ViewPlugin {
                 (
                     dress_actors,
                     animate_actors,
+                    helper_trays,
                     update_stacks,
                     animate_fires,
                     animate_sway,

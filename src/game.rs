@@ -2,6 +2,7 @@
 use crate::economy::SaveData;
 use bevy::prelude::*;
 
+pub const DISPLAY: Vec2 = Vec2::new(-3.3, 1.2);
 pub const PANTRY: Vec2 = Vec2::new(-5.0, -2.5);
 pub const STOVE: Vec2 = Vec2::new(0.0, -3.5);
 pub const COUNTER: Vec2 = Vec2::new(0.0, 1.2);
@@ -14,7 +15,8 @@ const QUEUE_MAX: usize = 4;
 const PLAYER_RADIUS: f32 = 0.4;
 
 /// Solid boxes as (centre, half size).
-pub const OBSTACLES: [(Vec2, Vec2); 4] = [
+pub const OBSTACLES: [(Vec2, Vec2); 5] = [
+    (DISPLAY, Vec2::new(0.7, 0.4)),
     (PANTRY, Vec2::new(0.8, 0.6)),
     (STOVE, Vec2::new(1.2, 0.6)),
     (COUNTER, Vec2::new(2.2, 0.4)),
@@ -37,6 +39,10 @@ pub enum State { Queued, Eating(f32), Leaving }
 
 #[derive(Component)]
 pub struct Customer { pub state: State, pub wants: u32, pub order: u32, pub patience: f32, pub ticket: u64, pub table: usize, pub happy: bool }
+
+/// A hired employee: 0 is the cashier, 1 the helper.
+#[derive(Component)]
+pub struct Staff { pub role: usize, pub holding: bool, wait: f32 }
 
 /// Movement request from controls: a direction, or a ground point to walk to.
 #[derive(Resource, Default)]
@@ -63,7 +69,7 @@ impl Plugin for GamePlugin {
             .init_resource::<Timers>()
             .add_event::<Earned>()
             .add_systems(Startup, spawn_player)
-            .add_systems(Update, (move_player, interact, cook, spawn_customers, run_customers)
+            .add_systems(Update, (move_player, interact, cook, staff_work, spawn_customers, run_customers)
                 .chain()
                 .run_if(|p: Res<Paused>| !p.0));
     }
@@ -137,14 +143,68 @@ fn interact(
         // Only the front of the queue can be served.
         if let Some(mut c) = customers.iter_mut().filter(|c| c.state == State::Queued).min_by_key(|c| c.ticket) {
             p.count -= 1;
-            c.wants -= 1;
-            data.served += 1;
-            c.patience = 40.0;
-            if c.wants == 0 { c.state = State::Eating(4.0); }
+            give(&mut c, &mut data);
             done = true;
         }
     }
     if done { timers.transfer = 0.25; }
+}
+
+fn give(c: &mut Customer, data: &mut SaveData) {
+    c.wants -= 1;
+    data.served += 1;
+    c.patience = 40.0;
+    if c.wants == 0 { c.state = State::Eating(4.0); }
+}
+
+/// The cashier banks payments; the helper carries cooked food from the stove to the queue.
+fn staff_work(
+    mut commands: Commands,
+    time: Res<Time>,
+    mut data: ResMut<SaveData>,
+    mut staff: Query<(Entity, &mut Staff, &mut Pos, &mut Facing)>,
+    mut customers: Query<&mut Customer>,
+    mut earned: EventWriter<Earned>,
+) {
+    let dt = time.delta_secs().min(0.05);
+    for role in 0..2 {
+        if data.hired[role] && !staff.iter().any(|s| s.1.role == role) {
+            let at = if role == 0 { Vec2::new(5.1, 0.0) } else { Vec2::new(1.7, -1.8) };
+            commands.spawn((Staff { role, holding: false, wait: 0.0 }, Pos(at), Facing(Vec2::Y)));
+        }
+    }
+    for (entity, mut s, mut pos, mut facing) in &mut staff {
+        // A save reset sends staff home.
+        if !data.hired[s.role] { commands.entity(entity).despawn(); continue; }
+        s.wait -= dt;
+        if s.role == 0 {
+            if data.cash_pile > 0 && s.wait <= 0.0 {
+                data.money += data.cash_pile;
+                earned.write(Earned(data.cash_pile));
+                data.cash_pile = 0;
+                s.wait = 3.0;
+            }
+            continue;
+        }
+        let goal = if s.holding { Vec2::new(1.2, 0.2) } else { Vec2::new(1.7, -2.2) };
+        let d = goal - pos.0;
+        if d.length() > 0.1 {
+            facing.0 = d.normalize();
+            pos.0 += facing.0 * (2.5 * dt).min(d.length());
+        } else if s.wait <= 0.0 {
+            if s.holding {
+                if let Some(mut c) = customers.iter_mut().filter(|c| c.state == State::Queued).min_by_key(|c| c.ticket) {
+                    give(&mut c, &mut data);
+                    s.holding = false;
+                    s.wait = 1.0;
+                }
+            } else if data.ready > 0 {
+                data.ready -= 1;
+                s.holding = true;
+                s.wait = 0.6;
+            }
+        }
+    }
 }
 
 fn cook(time: Res<Time>, mut progress: ResMut<Cooking>, mut data: ResMut<SaveData>) {
